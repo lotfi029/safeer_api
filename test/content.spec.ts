@@ -5,6 +5,16 @@
 import { adminApi, api, createTempUser, deleteTempUser } from './helpers';
 
 describe('content', () => {
+  it('025: the home hero no longer has the seeded «apply for a scholarship» button; the secondary stays', async () => {
+    for (const lang of ['ar', 'en']) {
+      const hero = (await api('GET', `/home?lang=${lang}`)).body.sections.find((s: any) => s.sectionKey === 'hero');
+      expect(hero).toBeTruthy();
+      expect(hero.primaryButtonLabel).toBeNull();
+      expect(hero.primaryButtonUrl).toBeNull();
+      expect(hero.secondaryButtonUrl).toBe('/about');
+    }
+  });
+
   it('locale fallback: ?lang=en with an empty titleEn returns the Arabic value', async () => {
     const before = await api('GET', '/home');
     const goal = before.body.aboutItems?.goals?.[0];

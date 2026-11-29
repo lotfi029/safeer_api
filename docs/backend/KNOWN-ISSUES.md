@@ -95,7 +95,7 @@
     `.npmrc` sets `include=dev`, which wins over `--omit=dev`. Override it as
     above to audit what production installs.
 
-- **`users.role` is a leftover column until migration 025** (PERM-1).
+- **`users.role` is a leftover column until a later migration** (PERM-1).
   024 keeps the pre-roles enum, now NULL-able, and the app writes it on
   every role assignment (the system role's key, or NULL for a custom role)
   so the previous image can still run if v1.1.0 has to be rolled back. While
@@ -103,7 +103,7 @@
   which is NOT NULL), and a role change it makes doesn't reach `role_id`;
   users on a custom role (`role` NULL) are refused everywhere by it. Restore
   the pre-deploy backup instead if any of that matters (`DEPLOYMENT-VPS.md`
-  §8, "Upgrading to v1.1.0"). 025 drops the column once the window closes.
+  §8, "Upgrading to v1.1.0"). A later migration drops the column once the window closes.
 - **Permissions are re-read on every staff request** (PERM-3): `SessionGuard`
   joins the role and its permissions into the session lookup it already
   did, so a role edit applies at once with no cache to invalidate. That

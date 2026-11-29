@@ -5,7 +5,7 @@ export type UserStatus = 'active' | 'disabled' | 'invited';
 
 /**
  * The three system role keys — the values the legacy `users.role` column
- * still holds (migration 024 keeps it for the rollback window; 025 drops it).
+ * still holds (migration 024 keeps it for the rollback window; a later migration drops it).
  */
 export type UserRole = 'admin' | 'editor' | 'support';
 
@@ -49,7 +49,7 @@ export class User {
    * The pre-024 role enum, kept in step for the rollback window only (the
    * previous image reads it): the system role's key, or NULL for a custom
    * role. Nothing here reads it for access — PermissionsGuard uses the role
-   * above. Migration 025 drops it.
+   * above. A later migration drops it.
    */
   @Column({ name: 'role', type: 'enum', enum: ['admin', 'editor', 'support'] as UserRole[], nullable: true })
   legacyRole: UserRole | null;

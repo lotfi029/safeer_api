@@ -559,3 +559,13 @@ reached before, so existing users see no change.
   (`403 FORBIDDEN` otherwise, PERM-4 rule 3); an email already in use is
   `409`. Audited as `create` on `users` (the password is never in the
   response, the audit row or the logs).
+
+## Home hero: the "apply" button is gone (migration 025)
+
+- `GET /home`: the `hero` section's `primaryButtonLabel` / `primaryButtonUrl`
+  are now `null` (they read «قدّم طلب منحة» / "Apply for a scholarship" →
+  `/contact` since 021). 025 clears them only while they still carry that
+  seeded label, so a button an editor set is untouched. The frontend shows
+  the secondary button («تعرّف على الجمعية» → `/about`) alone.
+- Content only (no schema change, no GRANT). It's a migration, so release
+  with `./deploy.sh migrate <tag> && ./deploy.sh api <tag>`.

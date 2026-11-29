@@ -108,7 +108,7 @@ deleted (`ROLE_IMMUTABLE`, always 409).
 
 `users.role` (the pre-024 enum) is still written — the system role's key,
 or NULL for a custom role — only so the previous image can run if a release
-is rolled back. Nothing reads it for access; a later migration (025) drops
+is rolled back. Nothing reads it for access; a later migration drops
 it.
 
 ### Staff accounts: status and lockout
