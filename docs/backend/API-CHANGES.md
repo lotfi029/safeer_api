@@ -569,3 +569,19 @@ reached before, so existing users see no change.
   the secondary button («تعرّف على الجمعية» → `/about`) alone.
 - Content only (no schema change, no GRANT). It's a migration, so release
   with `./deploy.sh migrate <tag> && ./deploy.sh api <tag>`.
+
+## Hero video: a YouTube link on page sections (v1.3.0, migration 026)
+
+- **New field `videoUrl`** on page sections (`string | null`): admin
+  create/update (`POST`/`PATCH admin/page-sections`), the admin GET, and the
+  public `GET /home` / `GET /pages/:slug` sections.
+- Validated by `youtubeVideoUrl()` (`src/common/validation/safe-url.ts`):
+  https only, no userinfo or port, a YouTube host (`youtube.com`, `www.`,
+  `m.`, `youtu.be`, `youtube-nocookie.com`) and an 11-character id in one of
+  `/watch?v=ID`, `youtu.be/ID`, `/shorts/ID`, `/embed/ID`, `/live/ID`.
+  Anything else is `400 VALIDATION_FAILED` on `videoUrl`; `null` clears it.
+- The frontend shows it on the home hero only, in place of the image (the
+  YouTube thumbnail, then the youtube-nocookie player on click).
+- Migration 026 adds the NULL-able column `page_sections.video_url`
+  (expand-only, no GRANT). Release with
+  `./deploy.sh migrate <tag> && ./deploy.sh api <tag>`.
