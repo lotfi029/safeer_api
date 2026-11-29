@@ -401,7 +401,7 @@ After it:
 024 adds `roles` and `role_permissions`, seeds `admin`, `editor` and
 `support` with exactly what each could do before, and gives every user a
 `role_id` from their old `role`. It is additive: `users.role` stays (a later
-025 drops it). Release order:
+a later migration drops it). Release order:
 
 1. `./deploy.sh migrate v1.1.0` (takes the backup first; keep that dump) —
    it also grants `safeer_app` the two new tables from
