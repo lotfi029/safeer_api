@@ -12,11 +12,11 @@ visitor ─HTTPS─▶ Caddy (edge) ─▶ safeer-web:4000 ─▶ safeer-api:390
                  [edge network]   [edge + safeer]    [safeer]       [safeer]
 ```
 
-- **Images** come from GHCR: `ghcr.io/lotfi029/safeer-api` (this repo's
-  `.github/workflows/image.yml`) and `ghcr.io/lotfi029/safeer-web` (safeer_web's).
-  Each repo pushes `:<tag>` on a `v*` tag, and `:sha-<short>` on every publish
-  (`image.yml`); `vps-deploy.yml` pushes `:<12-hex commit>` on every push to
-  `main` and releases it (§8).
+- **Images** come from GHCR: `ghcr.io/lotfi029/safeer-api` and
+  `ghcr.io/lotfi029/safeer-web`. Each repo's CI (`.github/workflows/ci.yml`,
+  job `publish`) pushes them only after its tests and image check pass:
+  `:sha-<short>` and `:latest` on every push to `main`, and `:<tag>` on a
+  `v*` tag. Nothing deploys automatically; releases are by hand (§8).
 - **Files:** the stack is [`deploy/`](../../deploy/README.md):
   - `docker-compose.yml`
   - three env templates
@@ -101,7 +101,7 @@ Fill in the three files. Each variable's comment says how to generate it.
 
 - `.env`:
   - `SAFEER_API_TAG` / `SAFEER_WEB_TAG`: a published tag, e.g. `v1.0.0`, or
-    the 12-hex commit tag a manual run of `vps-deploy.yml` printed
+    a `sha-<short>` tag from a `main` build
   - `EDGE_NETWORK`
   - `SITE_URL=https://new.safeer-sa.org` (staging first)
   - `MIGRATION_DB_PASSWORD`
@@ -315,28 +315,27 @@ Its header holds the full restore procedure.
 
 ## 8. Updates
 
-**Auto-deploy.** Each repo's `.github/workflows/vps-deploy.yml` builds the
-image on a push to `main`, pushes `:<12-hex commit>`, and runs
-`deploy.sh api|web <tag>` over SSH. `deploy.sh` pulls, swaps that one
-container, waits for it to be healthy (the API also for `/health/ready`), and
-otherwise puts the previous tag back. A failed release leaves the previous
-version serving and the workflow run red.
+**Releases are by hand.** CI only tests, builds and publishes the images
+(above); it never connects to the VPS. To release, on the VPS:
 
-- It only runs once the repository variable `VPS_ENABLED` is `true`, with
-  four **repository** secrets: `VPS_HOST`, `VPS_USER` (`deploy`),
-  `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS` (`ssh-keyscan <VPS_IP>`).
-- The key is a dedicated one, restricted on the VPS to `deploy.sh`; it can
-  request only `api <tag>` or `web <tag>`. Its `authorized_keys` line, for the
-  `deploy` user:
+```bash
+cd /srv/safeer
+./deploy.sh api <tag>      # e.g. v1.2.0 or sha-<short>
+./deploy.sh web <tag>
+```
 
-  ```
-  command="/srv/safeer/deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA… safeer-deploy
-  ```
+`deploy.sh` pulls, swaps that one container, waits for it to be healthy (the
+API also for `/health/ready`), and otherwise puts the previous tag back, so a
+failed release leaves the previous version serving.
 
-  Test it: `ssh -i <key> deploy@<VPS_IP> status` prints `refused: …`.
+The old auto-deploy (`vps-deploy.yml`) is gone. If you set it up, remove its
+leftovers: the repository secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`,
+`VPS_KNOWN_HOSTS` and the variable `VPS_ENABLED` in both repos, and the
+`command="/srv/safeer/deploy.sh"` line for that key in the `deploy` user's
+`~/.ssh/authorized_keys` on the VPS.
 
 **A release with a migration.** `deploy.sh api <tag>` refuses while that
-image has pending migrations (the run goes red, the old API keeps serving).
+image has pending migrations (the old API keeps serving).
 On the VPS:
 
 ```bash
@@ -358,7 +357,7 @@ for background work in flight; compose allows it 15 s.
 
 Migrations 021 and 022 remove the scholarship feature, SMS and the
 `reviewer` role, and add the governance sections and licences. Like any
-release with a migration, the automatic `api <tag>` refuses until someone
+release with a migration, `api <tag>` refuses until someone
 runs `migrate` (above). Before that:
 
 1. **Reassign every `reviewer` account** (Users in the admin: role editor,
