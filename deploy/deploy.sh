@@ -16,9 +16,10 @@
 #   ./deploy.sh migrate <tag> && ./deploy.sh api <tag>
 # Migrations are forward-only and never run unattended.
 #
-# GitHub Actions calls this over SSH with a key whose authorized_keys line forces
+# Releases are run by hand on the VPS; CI no longer deploys (DEPLOYMENT-VPS.md §8).
+# The forced-command path below is kept for a key whose authorized_keys line has
 #   command="/srv/safeer/deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty
-# so the requested "api <tag>" / "web <tag>" arrives in SSH_ORIGINAL_COMMAND.
+# so a requested "api <tag>" / "web <tag>" arrives in SSH_ORIGINAL_COMMAND.
 # Only those two, with a 12-hex image tag, are accepted from that path.
 set -euo pipefail
 
@@ -38,8 +39,9 @@ dc() { docker compose "$@"; }
 log() { printf '[deploy %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
-# A GHCR tag this stack accepts: a release (v1.0.0, v1.0.0-rc1), image.yml's
-# sha-<short>, or vps-deploy.yml's 12-hex commit.
+# A GHCR tag this stack accepts: a release (v1.0.0, v1.0.0-rc1) or CI's
+# sha-<short> (ci.yml `publish`). A bare 12-hex commit is accepted for images
+# the removed vps-deploy.yml published.
 valid_tag() { [[ "$1" =~ ^(v[0-9][0-9A-Za-z.-]{0,30}|sha-[0-9a-f]{7,12}|[0-9a-f]{12})$ ]]; }
 
 require_env_files() {
