@@ -6843,6 +6843,11 @@
             "type": "string",
             "nullable": true
           },
+          "videoUrl": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true
+          },
           "isPublished": {
             "type": "boolean"
           },
@@ -6952,6 +6957,11 @@
           },
           "imageAssetId": {
             "type": "string",
+            "nullable": true
+          },
+          "videoUrl": {
+            "type": "string",
+            "maxLength": 255,
             "nullable": true
           },
           "isPublished": {

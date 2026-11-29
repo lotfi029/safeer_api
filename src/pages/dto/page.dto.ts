@@ -1,6 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { safeUrl } from '../../common/validation/safe-url.js';
+import { safeUrl, youtubeVideoUrl } from '../../common/validation/safe-url.js';
 import { slugSchema } from '../../common/validation/slug.js';
 
 export const createPageSchema = z
@@ -45,6 +45,8 @@ export const createPageSectionSchema = z
     secondaryButtonLabelEn: z.string().trim().max(120).nullable().optional(),
     secondaryButtonUrl: safeUrl({ relative: true }).nullable().optional(), // C10
     imageAssetId: z.string().nullable().optional(),
+    /** 026: a YouTube link; the home hero shows it in place of the image. */
+    videoUrl: youtubeVideoUrl().nullable().optional(),
     isPublished: z.boolean().optional(),
     sortOrder: z.number().int().optional(),
   })

@@ -5,6 +5,26 @@
 import { adminApi, api, createTempUser, deleteTempUser } from './helpers';
 
 describe('content', () => {
+  it('026: a section takes a YouTube video link (validated), GET /home returns it, null clears it', async () => {
+    const sections = await adminApi('GET', '/admin/page-sections?limit=100');
+    const hero = sections.body.data.find((s: any) => s.sectionKey === 'hero');
+    expect(hero).toBeTruthy();
+    try {
+      for (const bad of ['javascript:alert(1)', 'https://evil.example/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=bad']) {
+        expect((await adminApi('PATCH', `/admin/page-sections/${hero.id}`, { body: { videoUrl: bad } })).status).toBe(400);
+      }
+      const ok = await adminApi('PATCH', `/admin/page-sections/${hero.id}`, { body: { videoUrl: 'https://youtu.be/dQw4w9WgXcQ' } });
+      expect(ok.status).toBe(200);
+      expect(ok.body.videoUrl).toBe('https://youtu.be/dQw4w9WgXcQ');
+      const home = await api('GET', '/home?lang=ar');
+      expect(home.body.sections.find((s: any) => s.sectionKey === 'hero').videoUrl).toBe('https://youtu.be/dQw4w9WgXcQ');
+    } finally {
+      expect((await adminApi('PATCH', `/admin/page-sections/${hero.id}`, { body: { videoUrl: null } })).status).toBe(200);
+    }
+    const cleared = await api('GET', '/home?lang=ar');
+    expect(cleared.body.sections.find((s: any) => s.sectionKey === 'hero').videoUrl).toBeNull();
+  });
+
   it('025: the home hero no longer has the seeded «apply for a scholarship» button; the secondary stays', async () => {
     for (const lang of ['ar', 'en']) {
       const hero = (await api('GET', `/home?lang=${lang}`)).body.sections.find((s: any) => s.sectionKey === 'hero');

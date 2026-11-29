@@ -62,6 +62,10 @@ export class PageSection {
   @JoinColumn({ name: 'image_asset_id', foreignKeyConstraintName: 'fk_sections_image' })
   imageAsset?: MediaAsset | null;
 
+  /** 026: a YouTube link (youtubeVideoUrl()); the home hero shows it in place of the image. */
+  @Column({ name: 'video_url', type: 'varchar', length: 255, nullable: true })
+  videoUrl: string | null;
+
   /** "visible" in the section editor */
   @Column({ name: 'is_published', type: 'boolean', default: true })
   isPublished: boolean;

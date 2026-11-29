@@ -18,6 +18,8 @@ export interface PublicPageSection {
   secondaryButtonLabelEn: string | null;
   secondaryButtonUrl: string | null;
   imageAsset: PublicMediaAsset | null;
+  /** 026: a YouTube link, or null. */
+  videoUrl: string | null;
   sortOrder: number;
 }
 
@@ -45,6 +47,7 @@ export function toPublicPageSection(section: PageSection, render: RenderMarkdown
     secondaryButtonLabelEn: section.secondaryButtonLabelEn,
     secondaryButtonUrl: section.secondaryButtonUrl,
     imageAsset: toPublicAsset(section.imageAsset),
+    videoUrl: section.videoUrl ?? null,
     sortOrder: section.sortOrder,
   };
 }

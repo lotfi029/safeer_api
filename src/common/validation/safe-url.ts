@@ -49,6 +49,39 @@ export function mapEmbedUrl() {
     .refine(isMapEmbedUrl, { message: 'must be an https Google Maps embed (www.google.com/maps/embed…) or OpenStreetMap (www.openstreetmap.org) URL' });
 }
 
+/**
+ * 026: a YouTube video link for a page section (the home hero). https only,
+ * no userinfo or port, a YouTube host, and an 11-character video id in one
+ * of the forms YouTube shares: /watch?v=ID, /shorts/ID, /embed/ID, /live/ID,
+ * youtu.be/ID. The frontend embeds only the id, through youtube-nocookie.
+ */
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);
+const YOUTUBE_ID_RE = /^[\w-]{11}$/;
+
+export function youTubeVideoId(value: string): string | null {
+  if (!isSafeUrl(value, false)) return null;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  let id: string | null = null;
+  if (url.hostname === 'youtu.be') {
+    id = url.pathname.split('/')[1] ?? null;
+  } else if (YOUTUBE_HOSTS.has(url.hostname)) {
+    const [, first, second] = url.pathname.split('/');
+    id = first === 'watch' ? url.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(first) ? (second ?? null) : null;
+  }
+  return id && YOUTUBE_ID_RE.test(id) ? id : null;
+}
+
+export function youtubeVideoUrl() {
+  return z
+    .string()
+    .trim()
+    .max(255)
+    .refine((v) => youTubeVideoId(v) !== null, {
+      message: 'must be an https YouTube video link (youtube.com/watch?v=…, youtu.be/…, /shorts/…, /embed/… or /live/…)',
+    });
+}
+
 export function safeUrl({ relative = false, max = 255 }: { relative?: boolean; max?: number } = {}) {
   return z
     .string()
