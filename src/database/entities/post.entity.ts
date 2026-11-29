@@ -3,6 +3,9 @@ import { MediaAsset } from './media-asset.entity.js';
 import { NewsCategory } from './news-category.entity.js';
 import { User } from './user.entity.js';
 
+export type CoverShape = 'landscape' | 'square' | 'portrait';
+export const COVER_SHAPES: readonly CoverShape[] = ['landscape', 'square', 'portrait'];
+
 /** آخر الأخبار */
 @Entity('posts')
 @Unique('uq_posts_slug', ['slug'])
@@ -48,6 +51,10 @@ export class Post {
   @ManyToOne(() => MediaAsset, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn({ name: 'cover_asset_id', foreignKeyConstraintName: 'fk_posts_cover' })
   coverAsset?: MediaAsset | null;
+
+  /** 027: how the article page frames the cover; feed cards stay 16:9. */
+  @Column({ type: 'enum', name: 'cover_shape', enum: ['landscape', 'square', 'portrait'] as CoverShape[], default: 'landscape' })
+  coverShape: CoverShape;
 
   @Column({ name: 'published_on', type: 'date', nullable: true })
   publishedOn: string | null;

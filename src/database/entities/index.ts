@@ -20,6 +20,7 @@ import { WorkAreaItem } from './work-area-item.entity.js';
 import { BoardMember } from './board-member.entity.js';
 import { NewsCategory } from './news-category.entity.js';
 import { Post } from './post.entity.js';
+import { PostAttachment } from './post-attachment.entity.js';
 import { NewsletterSubscriber } from './newsletter-subscriber.entity.js';
 import { TestimonialTheme } from './testimonial-theme.entity.js';
 import { Testimonial } from './testimonial.entity.js';
@@ -54,6 +55,7 @@ export {
   BoardMember,
   NewsCategory,
   Post,
+  PostAttachment,
   NewsletterSubscriber,
   TestimonialTheme,
   Testimonial,
@@ -93,6 +95,7 @@ export const entities = [
   BoardMember,
   NewsCategory,
   Post,
+  PostAttachment,
   NewsletterSubscriber,
   TestimonialTheme,
   Testimonial,

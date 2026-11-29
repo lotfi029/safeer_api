@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { COVER_SHAPES } from '../../database/entities/post.entity.js';
 import { RESERVED_POST_SLUGS, slugSchema } from '../../common/validation/slug.js';
 
 // `slug` and `createdBy` are never client-settable at create time — the
@@ -16,6 +17,8 @@ export const createPostSchema = z
     bodyEn: z.string().trim().nullable().optional(),
     categoryId: z.string().min(1),
     coverAssetId: z.string().nullable().optional(),
+    /** 027: how the article frames the cover — landscape 16:9, square 1:1, portrait 4:5. */
+    coverShape: z.enum(COVER_SHAPES as [string, ...string[]]).optional(),
     publishedOn: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
