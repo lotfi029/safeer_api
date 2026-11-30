@@ -10,7 +10,7 @@ import { normalizeOriginal, generateWebpVariants } from './image-pipeline.js';
 import { ProblemException } from '../common/problem-details/problem.exception.js';
 import { ErrorCode } from '../common/problem-details/error-codes.js';
 import { CacheService } from '../cache/cache.service.js';
-import { PUBLIC_STORAGE_DRIVER, type StorageDriver } from '../storage/storage-driver.interface.js';
+import { PUBLIC_STORAGE_DRIVER, type ByteRange, type StorageDriver } from '../storage/storage-driver.interface.js';
 
 /**
  * The tags `isPubliclyReadable`'s memo is stored under — every collection
@@ -33,12 +33,16 @@ export const ASSET_PUBLIC_MEMO_TAGS: string[] = ['home', 'pages', 'board_members
 // here, after magic-byte detection.
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+/** 028: a news post's uploaded video (MP4 only). */
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 /** H4: media_assets.width_px/height_px are SMALLINT UNSIGNED — image-pipeline.ts's 50 MP budget still allows a degenerate thin image to exceed this in one dimension. */
 const MAX_DIMENSION_PX = 65535;
 
 const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
 const ALLOWED_PDF_MIME = 'application/pdf';
+/** 028: H.264/AAC MP4 is what every browser plays; QuickTime (.mov) and others are refused. */
+const ALLOWED_VIDEO_MIME = 'video/mp4';
 
 export interface UploadResult {
   asset: MediaAsset;
@@ -75,20 +79,21 @@ export class MediaService {
     originalName: string,
     uploadedBy: string | null,
     altAr: string | null = null,
-    opts: { libraryHidden?: boolean } = {},
+    opts: { libraryHidden?: boolean; allowVideo?: boolean } = {},
   ): Promise<UploadResult> {
     const detected = await fileTypeFromBuffer(buffer);
     const kind = this.classify(detected?.mime);
-    if (!kind) {
+    // 028: videos come in only through a news post's video upload, never the media library.
+    if (!kind || (kind === 'video' && !opts.allowVideo)) {
       throw new ProblemException(400, ErrorCode.VALIDATION_FAILED, 'Unsupported file type');
     }
 
-    const maxBytes = kind === 'image' ? MAX_IMAGE_BYTES : MAX_PDF_BYTES;
+    const maxBytes = kind === 'image' ? MAX_IMAGE_BYTES : kind === 'video' ? MAX_VIDEO_BYTES : MAX_PDF_BYTES;
     if (buffer.length > maxBytes) {
       throw new ProblemException(
         400,
         ErrorCode.VALIDATION_FAILED,
-        `File exceeds the ${maxBytes / (1024 * 1024)} MB limit for ${kind === 'image' ? 'images' : 'PDFs'}`,
+        `File exceeds the ${maxBytes / (1024 * 1024)} MB limit for ${kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'PDFs'}`,
       );
     }
 
@@ -270,10 +275,10 @@ export class MediaService {
   /** C41: whether post `postId` shows this asset (its cover or, 027, an attachment) — what a post preview token may unlock on /files. */
   async isUsedByPost(assetId: string, postId: string): Promise<boolean> {
     const rows: unknown[] = await this.dataSource.query(
-      `SELECT 1 FROM posts WHERE id = ? AND cover_asset_id = ?
+      `SELECT 1 FROM posts WHERE id = ? AND (cover_asset_id = ? OR video_asset_id = ?)
        UNION ALL SELECT 1 FROM post_attachments WHERE post_id = ? AND asset_id = ?
        LIMIT 1`,
-      [postId, assetId, postId, assetId],
+      [postId, assetId, assetId, postId, assetId],
     );
     return rows.length > 0;
   }
@@ -308,6 +313,7 @@ export class MediaService {
            WHERE ps.image_asset_id = ? AND ps.is_published = 1 AND p.is_published = 1
          UNION ALL SELECT 1 FROM board_members WHERE photo_asset_id = ? AND is_published = 1
          UNION ALL SELECT 1 FROM posts WHERE cover_asset_id = ? AND is_published = 1
+         UNION ALL SELECT 1 FROM posts WHERE video_asset_id = ? AND is_published = 1
          UNION ALL SELECT 1 FROM post_attachments pa JOIN posts pp ON pp.id = pa.post_id
            WHERE pa.asset_id = ? AND pp.is_published = 1
          UNION ALL SELECT 1 FROM partners WHERE logo_asset_id = ? AND is_published = 1
@@ -315,7 +321,7 @@ export class MediaService {
            WHERE d.asset_id = ? AND d.is_published = 1 AND dc.is_published = 1
          UNION ALL SELECT 1 FROM licences WHERE asset_id = ? AND is_published = 1
        ) AS isPublic`,
-      [assetId, assetId, assetId, assetId, assetId, assetId, assetId],
+      [assetId, assetId, assetId, assetId, assetId, assetId, assetId, assetId],
     );
     return Number(row?.isPublic) === 1;
   }
@@ -356,11 +362,12 @@ export class MediaService {
       `SELECT 'page_sections' AS entity, id, section_key AS label FROM page_sections WHERE image_asset_id = ?
        UNION ALL SELECT 'board_members', id, name_ar FROM board_members WHERE photo_asset_id = ?
        UNION ALL SELECT 'posts',         id, title_ar FROM posts        WHERE cover_asset_id = ?
+       UNION ALL SELECT 'posts',         id, title_ar FROM posts        WHERE video_asset_id = ?
        UNION ALL SELECT 'partners',      id, name_ar  FROM partners     WHERE logo_asset_id = ?
        UNION ALL SELECT 'documents',     id, title_ar FROM documents    WHERE asset_id = ?
        UNION ALL SELECT 'licences',      id, title_ar FROM licences     WHERE asset_id = ?
        UNION ALL SELECT 'post_attachments', post_id, title_ar FROM post_attachments WHERE asset_id = ?`,
-      [assetId, assetId, assetId, assetId, assetId, assetId, assetId],
+      [assetId, assetId, assetId, assetId, assetId, assetId, assetId, assetId],
     );
     return rows;
   }
@@ -400,6 +407,7 @@ export class MediaService {
     if (!mime) return null;
     if (ALLOWED_IMAGE_MIME.has(mime)) return 'image';
     if (mime === ALLOWED_PDF_MIME) return 'pdf';
+    if (mime === ALLOWED_VIDEO_MIME) return 'video';
     return null;
   }
 
@@ -408,7 +416,7 @@ export class MediaService {
   }
 
   /** `FilesController`'s two routes stream through this rather than reaching the driver directly. */
-  async getStream(storageKey: string): Promise<Readable> {
-    return this.driver.getStream(storageKey);
+  async getStream(storageKey: string, range?: ByteRange): Promise<Readable> {
+    return this.driver.getStream(storageKey, range);
   }
 }

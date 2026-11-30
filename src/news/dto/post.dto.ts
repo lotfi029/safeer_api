@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { youtubeVideoUrl } from '../../common/validation/safe-url.js';
 import { COVER_SHAPES } from '../../database/entities/post.entity.js';
 import { RESERVED_POST_SLUGS, slugSchema } from '../../common/validation/slug.js';
 
@@ -19,6 +20,8 @@ export const createPostSchema = z
     coverAssetId: z.string().nullable().optional(),
     /** 027: how the article frames the cover — landscape 16:9, square 1:1, portrait 4:5. */
     coverShape: z.enum(COVER_SHAPES as [string, ...string[]]).optional(),
+    /** 028: a YouTube link shown in place of the cover. An uploaded MP4 goes through POST admin/news/:id/video instead. */
+    videoUrl: youtubeVideoUrl().nullable().optional(),
     publishedOn: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)

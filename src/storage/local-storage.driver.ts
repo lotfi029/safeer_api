@@ -7,7 +7,7 @@ import { ENV } from '../config/env.tokens.js';
 import type { Env } from '../config/env.js';
 import { ProblemException } from '../common/problem-details/problem.exception.js';
 import { ErrorCode } from '../common/problem-details/error-codes.js';
-import { StorageObjectNotFoundError, type StorageDriver } from './storage-driver.interface.js';
+import { StorageObjectNotFoundError, type ByteRange, type StorageDriver } from './storage-driver.interface.js';
 
 /**
  * `STORAGE_DRIVER=local` (the default) — everything under `STORAGE_ROOT`,
@@ -27,8 +27,8 @@ export class LocalStorageDriver implements StorageDriver {
   }
 
   /** Resolves once the file is open, so a missing file rejects here (like S3) instead of failing later on the stream. */
-  async getStream(key: string): Promise<Readable> {
-    const stream = createReadStream(this.resolve(key));
+  async getStream(key: string, range?: ByteRange): Promise<Readable> {
+    const stream = createReadStream(this.resolve(key), range ? { start: range.start, end: range.end } : undefined);
     await new Promise<void>((resolve, reject) => {
       stream.once('open', () => resolve());
       stream.once('error', (err: NodeJS.ErrnoException) => reject(err.code === 'ENOENT' ? new StorageObjectNotFoundError(key) : err));

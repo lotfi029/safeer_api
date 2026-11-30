@@ -3,7 +3,8 @@ import { ApiQuery } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import type { Readable } from 'node:stream';
-import { StorageObjectNotFoundError } from '../storage/storage-driver.interface.js';
+import { StorageObjectNotFoundError, type ByteRange } from '../storage/storage-driver.interface.js';
+import { parseByteRange } from './byte-range.js';
 import { MediaService } from '../media/media.service.js';
 import { Public } from '../auth/decorators/public.decorator.js';
 import type { RequestContext } from '../common/request-context.js';
@@ -76,6 +77,8 @@ export class FilesController {
       asset.kind === 'pdf' ? asset.originalName : null,
       isPrivate === 'allow-private',
       ORIGINAL_CACHE_CONTROL,
+      // 028: originals answer byte ranges, so a news video can play and seek (Safari requires it).
+      { size: asset.sizeBytes, header: req.headers.range },
     );
   }
 
@@ -146,6 +149,7 @@ export class FilesController {
     attachmentName: string | null,
     isPrivate: boolean,
     cacheControl: string,
+    ranges?: { size: number; header: string | string[] | undefined },
   ): Promise<void> {
     res.setHeader('Content-Type', mimeType);
     // C25: an original or a PDF can be unpublished (or replaced) at any time,
@@ -158,9 +162,27 @@ export class FilesController {
       // C19: RFC 5987 filename (Arabic document titles) with an ASCII fallback.
       res.setHeader('Content-Disposition', contentDisposition('attachment', attachmentName));
     }
+    let range: ByteRange | undefined;
+    if (ranges) {
+      res.setHeader('Accept-Ranges', 'bytes');
+      const parsed = parseByteRange(ranges.header, ranges.size);
+      if (parsed === 'unsatisfiable') {
+        res.status(416).setHeader('Content-Range', `bytes */${ranges.size}`);
+        res.end();
+        return;
+      }
+      range = parsed;
+      if (range) {
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${ranges.size}`);
+        res.setHeader('Content-Length', String(range.end - range.start + 1));
+      } else {
+        res.setHeader('Content-Length', String(ranges.size));
+      }
+    }
     let stream: Readable;
     try {
-      stream = await this.mediaService.getStream(storageKey);
+      stream = await this.mediaService.getStream(storageKey, range);
     } catch (err) {
       // The row exists but its file doesn't — the same 404 as a missing asset.
       if (err instanceof StorageObjectNotFoundError) throw new NotFoundException();

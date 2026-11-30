@@ -623,3 +623,35 @@ reached before, so existing users see no change.
   the table `post_attachments` (GRANT lines added to both
   `create-app-db-user.sql` files; `./deploy.sh migrate` re-applies them).
   Release with `./deploy.sh migrate <tag> && ./deploy.sh api <tag>`.
+
+## News: one video per post (migration 028)
+
+A news post can carry **one** video, shown in place of the cover on the
+article (like a social post): a YouTube link **or** an uploaded MP4, never both.
+
+- **YouTube:** `videoUrl` on `POST`/`PATCH admin/news` (same rule as the hero,
+  `youtubeVideoUrl()`; anything else is `400`; `null` clears it).
+- **MP4:** `POST admin/news/:postId/video` (multipart `file`: an MP4, at most
+  50 MB, sniffed by magic bytes; `news.manage`) → `201 { videoAssetId, videoAsset }`.
+  It replaces an earlier upload (the old file is deleted). `DELETE
+  admin/news/:postId/video` (`news.delete`) removes it (`404` if there is none).
+  A non-MP4 file is `422` (QuickTime `.mov` and other formats are `400`
+  "Unsupported file type"); the media library (`POST admin/media`) still refuses
+  videos.
+- **One video:** uploading while `videoUrl` is set, or setting `videoUrl` while
+  an MP4 is uploaded, is `409 VIDEO_CONFLICT` (new code); remove one first.
+- Uploaded videos are `media_assets` rows of the new kind `video`, stored
+  `library_hidden` (not in `GET admin/media`), public on `/files/:publicId` only
+  while the post is published (or with its preview token), and deleted with the
+  post.
+- **`/files/:publicId` now answers byte ranges** (`Accept-Ranges: bytes`,
+  `Range: bytes=a-b` → `206` with `Content-Range`, out of range → `416`), and
+  sends `Content-Length`; that is what lets a `<video>` play and seek (Safari
+  needs it). Single ranges only; a multi-range header gets the whole file.
+- Responses: the admin `GET admin/news/:id` adds `videoUrl`, `videoAssetId` and
+  `videoAsset`; the feed (`GET news`, `news/featured`, `/home` news) adds
+  `hasVideo: boolean` (cards show a ▶ badge); `GET news/:slug` adds `videoUrl`
+  and `videoAsset` (public media shape, `kind: "video"`).
+- Migration 028 widens `media_assets.kind` to `('image','pdf','video')` and adds
+  `posts.video_url` and `posts.video_asset_id` (FK, RESTRICT). No new table, no
+  GRANT. Release with `./deploy.sh migrate <tag> && ./deploy.sh api <tag>`.

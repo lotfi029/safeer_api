@@ -36,6 +36,8 @@ export interface PublicPostSummary {
   coverAsset: PublicMediaAsset | null;
   /** 027: how the article frames the cover; feed cards stay 16:9. */
   coverShape: CoverShape;
+  /** 028: the post has a video (a YouTube link or an uploaded MP4) — cards show a play badge. */
+  hasVideo: boolean;
   category: PublicNewsCategory | null;
 }
 
@@ -51,6 +53,7 @@ export function toPublicPostSummary(post: Post): PublicPostSummary {
     isFeatured: post.isFeatured,
     coverAsset: toPublicAsset(post.coverAsset),
     coverShape: post.coverShape,
+    hasVideo: !!(post.videoUrl || post.videoAssetId),
     category: post.category ? toPublicNewsCategory(post.category) : null,
   };
 }
@@ -77,6 +80,9 @@ export interface PublicPostDetail extends PublicPostSummary {
   related: PublicPostSummary[];
   /** 027: the post's PDFs, in the editor's order; `titleAr`/`titleEn` collapse to `title`. */
   attachments: PublicPostAttachment[];
+  /** 028: shown in place of the cover — a YouTube link, or an uploaded MP4 (`/files/:publicId`); at most one is set. */
+  videoUrl: string | null;
+  videoAsset: PublicMediaAsset | null;
   /**
    * C41: only on a preview (a verified `?preview=` token) — append it to
    * this post's `/files/…` URLs so an unpublished cover loads for a viewer
@@ -105,5 +111,7 @@ export function toPublicPostDetail(post: Post, related: Post[], attachments: Pos
     readMinutesEn: post.bodyEn && post.bodyEn.trim() ? estimateReadMinutes(post.bodyEn) : null,
     related: related.map(toPublicPostSummary),
     attachments: attachments.filter((a) => a.asset).map(toPublicPostAttachment),
+    videoUrl: post.videoUrl,
+    videoAsset: toPublicAsset(post.videoAsset),
   };
 }

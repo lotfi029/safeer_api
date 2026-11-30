@@ -28,6 +28,8 @@ export const ErrorCode = {
   ROLE_IMMUTABLE: 'ROLE_IMMUTABLE',
   /** PERM-4: `POST admin/roles` with a key another role already has. */
   ROLE_KEY_TAKEN: 'ROLE_KEY_TAKEN',
+  /** 028: a news post has one video — a YouTube link or an uploaded MP4, never both; remove one before adding the other. */
+  VIDEO_CONFLICT: 'VIDEO_CONFLICT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

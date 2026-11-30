@@ -9,6 +9,7 @@ import { RESERVED_POST_SLUGS } from '../common/validation/slug.js';
 import type { RequestContext } from '../common/request-context.js';
 import { NewsAttachmentsService } from './news-attachments.service.js';
 import type { PostAttachment } from '../database/entities/post-attachment.entity.js';
+import type { MediaAsset } from '../database/entities/media-asset.entity.js';
 import { CreatePostDto, UpdatePostDto, createPostSchema, updatePostSchema } from './dto/post.dto.js';
 
 const BaseAdminNewsController = CrudController<Post>({
@@ -48,6 +49,15 @@ export class AdminNewsController extends BaseAdminNewsController {
   @Permission('news.manage')
   @Patch(':id')
   override async update(@Param('id') id: string, @Body() dto: UpdatePostDto, @Req() req: RequestContext): Promise<Post> {
+    // 028: one video per post — a link can't be added while an uploaded MP4 is set.
+    if (dto.videoUrl) {
+      const current = await this.repo.findOne({ where: { id }, select: { id: true, videoAssetId: true } });
+      if (current?.videoAssetId) {
+        throw new ProblemException(409, ErrorCode.VIDEO_CONFLICT, 'This post already has an uploaded video — remove it first', {
+          field: 'videoUrl',
+        });
+      }
+    }
     if (dto.slug) {
       const existing = await this.repo.findOne({ where: { slug: dto.slug } });
       if (existing && existing.id !== id) {
@@ -91,9 +101,13 @@ export class AdminNewsController extends BaseAdminNewsController {
   /** 027: the editor's view of a post carries its PDF attachments, in order. */
   @Permission('news.view')
   @Get(':id')
-  override async get(@Param('id') id: string): Promise<Post & { attachments: PostAttachment[] }> {
+  override async get(@Param('id') id: string): Promise<Post & { attachments: PostAttachment[]; videoAsset: MediaAsset | null }> {
     const post = await super.get(id);
-    return Object.assign(post, { attachments: await this.attachments.listForPost(post.id) });
+    return Object.assign(post, {
+      attachments: await this.attachments.listForPost(post.id),
+      // 028: the uploaded MP4's row (name, size), for the editor's video panel.
+      videoAsset: await this.attachments.videoAssetOf(post),
+    });
   }
 
   /** 027: deleting a post cascades its attachment rows; their hidden files go with them. */
