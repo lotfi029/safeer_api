@@ -128,7 +128,7 @@ export class NewsController {
   @CacheKeyParams()
   @PreviewAware()
   async bySlug(@Param('slug') slug: string, @Query() query: Record<string, unknown>, @Req() req: RequestContext): Promise<PublicPostDetail> {
-    const post = await this.repo.findOne({ where: { slug }, relations: { category: true, coverAsset: true } });
+    const post = await this.repo.findOne({ where: { slug }, relations: { category: true, coverAsset: true, videoAsset: true } });
     if (!post || !this.isVisible(post, query, req)) throw new ProblemException(404, ErrorCode.NOT_FOUND, 'Not found');
 
 

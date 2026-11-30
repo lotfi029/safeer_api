@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { PostAttachment } from '../database/entities/post-attachment.entity.js';
 import { Post } from '../database/entities/post.entity.js';
+import type { MediaAsset } from '../database/entities/media-asset.entity.js';
 import { MediaService } from '../media/media.service.js';
 import { ProblemException } from '../common/problem-details/problem.exception.js';
 import { ErrorCode } from '../common/problem-details/error-codes.js';
@@ -76,11 +77,54 @@ export class NewsAttachmentsService {
     return row;
   }
 
-  /** Hidden attachment assets of these posts — read before the posts are deleted (the rows cascade). */
+  /**
+   * Hidden files of these posts — their attachments' and (028) their uploaded video — read before
+   * the posts are deleted (the attachment rows cascade; the video FK goes with the post row).
+   */
   async assetIdsOf(postIds: string[]): Promise<string[]> {
     if (postIds.length === 0) return [];
     const rows = await this.repo.find({ where: { postId: In(postIds) }, select: { assetId: true } });
-    return [...new Set(rows.map((r) => r.assetId))];
+    const posts = await this.postRepo.find({ where: { id: In(postIds) }, select: { id: true, videoAssetId: true } });
+    return [...new Set([...rows.map((r) => r.assetId), ...posts.map((p) => p.videoAssetId).filter((id): id is string => !!id)])];
+  }
+
+  /**
+   * 028: uploads `buffer` as the post's video (an MP4, ≤ 50 MB, library_hidden), replacing an
+   * earlier uploaded one (deleted if nothing else uses it). A post with a YouTube link must drop
+   * the link first — one video per post.
+   */
+  async setVideo(postId: string, buffer: Buffer, originalName: string, userId: string): Promise<{ post: Post; asset: MediaAsset }> {
+    const post = await this.postOrNotFound(postId);
+    if (post.videoUrl) {
+      throw new ProblemException(409, ErrorCode.VIDEO_CONFLICT, 'This post already has a YouTube video — remove the link first', {
+        field: 'videoUrl',
+      });
+    }
+    const { asset, wasExisting } = await this.media.upload(buffer, originalName, userId, null, { libraryHidden: true, allowVideo: true });
+    if (asset.kind !== 'video') {
+      if (!wasExisting) await this.media.removeIfOrphanedAttachment(asset.id);
+      throw new ProblemException(422, ErrorCode.VALIDATION_FAILED, 'Only an MP4 video can be uploaded as the post video');
+    }
+    const previous = post.videoAssetId;
+    post.videoAssetId = asset.id;
+    await this.postRepo.save(post);
+    if (previous && previous !== asset.id) await this.media.removeIfOrphanedAttachment(previous);
+    return { post, asset };
+  }
+
+  /** 028: removes the post's uploaded video; the file is deleted if nothing else uses it. */
+  async removeVideo(postId: string): Promise<Post> {
+    const post = await this.postOrNotFound(postId);
+    const previous = post.videoAssetId;
+    if (!previous) throw new ProblemException(404, ErrorCode.NOT_FOUND, 'This post has no uploaded video');
+    post.videoAssetId = null;
+    await this.postRepo.save(post);
+    await this.media.removeIfOrphanedAttachment(previous);
+    return post;
+  }
+
+  async videoAssetOf(post: Post): Promise<MediaAsset | null> {
+    return post.videoAssetId ? this.media.findById(post.videoAssetId).catch(() => null) : null;
   }
 
   async cleanUpAssets(assetIds: string[]): Promise<void> {

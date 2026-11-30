@@ -1,7 +1,8 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 import { User } from './user.entity.js';
 
-export type MediaAssetKind = 'image' | 'pdf';
+/** 028: `video` is an MP4 uploaded as a news post's video (never through the media library). */
+export type MediaAssetKind = 'image' | 'pdf' | 'video';
 
 /**
  * Every foreign key pointing at media_assets uses ON DELETE RESTRICT
@@ -20,7 +21,7 @@ export class MediaAsset {
   @Column({ name: 'public_id', type: 'char', length: 36 })
   publicId: string;
 
-  @Column({ type: 'enum', enum: ['image', 'pdf'] as MediaAssetKind[] })
+  @Column({ type: 'enum', enum: ['image', 'pdf', 'video'] as MediaAssetKind[] })
   kind: MediaAssetKind;
 
   @Column({ name: 'mime_type', type: 'varchar', length: 100 })

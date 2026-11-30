@@ -3,7 +3,7 @@ import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectComm
 import type { Readable } from 'node:stream';
 import { ENV } from '../config/env.tokens.js';
 import type { Env } from '../config/env.js';
-import { StorageObjectNotFoundError, type StorageDriver } from './storage-driver.interface.js';
+import { StorageObjectNotFoundError, type ByteRange, type StorageDriver } from './storage-driver.interface.js';
 
 /**
  * `STORAGE_DRIVER=s3` — an S3-compatible object store (any provider that
@@ -33,9 +33,11 @@ export class S3StorageDriver implements StorageDriver {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucketName, Key: key, Body: buffer }));
   }
 
-  async getStream(key: string): Promise<Readable> {
+  async getStream(key: string, range?: ByteRange): Promise<Readable> {
     try {
-      const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucketName, Key: key }));
+      const result = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucketName, Key: key, Range: range ? `bytes=${range.start}-${range.end}` : undefined }),
+      );
       // The SDK v3 types this as a union covering browser/React Native
       // bodies too; under Node it is always a Readable.
       return result.Body as Readable;

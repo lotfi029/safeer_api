@@ -25,12 +25,18 @@ export const PUBLIC_STORAGE_DRIVER = Symbol('PUBLIC_STORAGE_DRIVER');
  * `key` is always a relative path built by the caller
  * (`assets/2026/09/<uuid>.jpg`) — the same shape `storage_key` columns store.
  */
+/** 028: an inclusive byte range (HTTP `Range: bytes=start-end`), already clamped to the object's size. */
+export interface ByteRange {
+  start: number;
+  end: number;
+}
+
 export interface StorageDriver {
   /** Writes `buffer` at `key`, creating any intermediate directory (local) or the object (S3) as needed. */
   put(key: string, buffer: Buffer): Promise<void>;
 
-  /** A readable stream of the object at `key` — piped straight into the HTTP response by the routes that stream bytes today. Rejects with `StorageObjectNotFoundError` if `key` doesn't exist. */
-  getStream(key: string): Promise<Readable>;
+  /** A readable stream of the object at `key` (or, 028, just `range` of it, for video seeking) — piped straight into the HTTP response by the routes that stream bytes today. Rejects with `StorageObjectNotFoundError` if `key` doesn't exist. */
+  getStream(key: string, range?: ByteRange): Promise<Readable>;
 
   /**
    * Deletes the object at `key`. Never throws: callers remove files after
