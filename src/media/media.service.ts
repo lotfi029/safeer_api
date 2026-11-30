@@ -70,7 +70,13 @@ export class MediaService {
    * detect it, being text/XML — is rejected simply by never matching the
    * allow-list) → per-kind size cap → checksum dedup → store → variants.
    */
-  async upload(buffer: Buffer, originalName: string, uploadedBy: string | null, altAr: string | null = null): Promise<UploadResult> {
+  async upload(
+    buffer: Buffer,
+    originalName: string,
+    uploadedBy: string | null,
+    altAr: string | null = null,
+    opts: { libraryHidden?: boolean } = {},
+  ): Promise<UploadResult> {
     const detected = await fileTypeFromBuffer(buffer);
     const kind = this.classify(detected?.mime);
     if (!kind) {
@@ -93,6 +99,12 @@ export class MediaService {
     // (trap 4).
     const existing = await this.assetRepo.findOne({ where: { checksumSha256: checksum } });
     if (existing) {
+      // 027: the same file uploaded through the media library becomes a
+      // normal library asset, even if it first came in as a news attachment.
+      if (!opts.libraryHidden && existing.libraryHidden) {
+        existing.libraryHidden = false;
+        await this.assetRepo.save(existing);
+      }
       return { asset: existing, wasExisting: true };
     }
 
@@ -163,6 +175,7 @@ export class MediaService {
             // image — passing the provider's title here closes that gap.
             altAr,
             altEn: null,
+            libraryHidden: opts.libraryHidden ?? false,
             uploadedBy,
           }),
         );
@@ -205,7 +218,13 @@ export class MediaService {
    * every other admin list uses, from the start.
    */
   async list(offset: number, limit: number): Promise<{ data: MediaAsset[]; total: number }> {
-    const [data, total] = await this.assetRepo.findAndCount({ order: { createdAt: 'DESC' }, skip: offset, take: limit });
+    // 027: news attachments (library_hidden) live in the news editor, not the library.
+    const [data, total] = await this.assetRepo.findAndCount({
+      where: { libraryHidden: false },
+      order: { createdAt: 'DESC' },
+      skip: offset,
+      take: limit,
+    });
     return { data, total };
   }
 
@@ -215,7 +234,7 @@ export class MediaService {
    * `findAndCount`'s row hydration it would then throw away.
    */
   async count(): Promise<number> {
-    return this.assetRepo.count();
+    return this.assetRepo.count({ where: { libraryHidden: false } });
   }
 
   /**
@@ -248,9 +267,14 @@ export class MediaService {
    * asset, publishes the owning row, and requires the very next anonymous
    * fetch to see a fresh `true`.
    */
-  /** C41: whether post `postId` shows this asset (its cover) — what a post preview token may unlock on /files. */
+  /** C41: whether post `postId` shows this asset (its cover or, 027, an attachment) — what a post preview token may unlock on /files. */
   async isUsedByPost(assetId: string, postId: string): Promise<boolean> {
-    const rows: unknown[] = await this.dataSource.query('SELECT 1 FROM posts WHERE id = ? AND cover_asset_id = ? LIMIT 1', [postId, assetId]);
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 FROM posts WHERE id = ? AND cover_asset_id = ?
+       UNION ALL SELECT 1 FROM post_attachments WHERE post_id = ? AND asset_id = ?
+       LIMIT 1`,
+      [postId, assetId, postId, assetId],
+    );
     return rows.length > 0;
   }
 
@@ -284,12 +308,14 @@ export class MediaService {
            WHERE ps.image_asset_id = ? AND ps.is_published = 1 AND p.is_published = 1
          UNION ALL SELECT 1 FROM board_members WHERE photo_asset_id = ? AND is_published = 1
          UNION ALL SELECT 1 FROM posts WHERE cover_asset_id = ? AND is_published = 1
+         UNION ALL SELECT 1 FROM post_attachments pa JOIN posts pp ON pp.id = pa.post_id
+           WHERE pa.asset_id = ? AND pp.is_published = 1
          UNION ALL SELECT 1 FROM partners WHERE logo_asset_id = ? AND is_published = 1
          UNION ALL SELECT 1 FROM documents d JOIN doc_categories dc ON dc.id = d.category_id
            WHERE d.asset_id = ? AND d.is_published = 1 AND dc.is_published = 1
          UNION ALL SELECT 1 FROM licences WHERE asset_id = ? AND is_published = 1
        ) AS isPublic`,
-      [assetId, assetId, assetId, assetId, assetId, assetId],
+      [assetId, assetId, assetId, assetId, assetId, assetId, assetId],
     );
     return Number(row?.isPublic) === 1;
   }
@@ -321,7 +347,7 @@ export class MediaService {
 
   /**
    * Every FK with ON DELETE RESTRICT pointing at media_assets — the same
-   * six tables as `queryIsPubliclyReadable` above (022 added licences). ER_ROW_IS_REFERENCED_2
+   * tables as `queryIsPubliclyReadable` above (022 added licences, 027 post_attachments). ER_ROW_IS_REFERENCED_2
    * (trap 3) is the backstop this query exists to make unnecessary; the
    * global filter still maps it if some future write path bypasses this.
    */
@@ -332,8 +358,9 @@ export class MediaService {
        UNION ALL SELECT 'posts',         id, title_ar FROM posts        WHERE cover_asset_id = ?
        UNION ALL SELECT 'partners',      id, name_ar  FROM partners     WHERE logo_asset_id = ?
        UNION ALL SELECT 'documents',     id, title_ar FROM documents    WHERE asset_id = ?
-       UNION ALL SELECT 'licences',      id, title_ar FROM licences     WHERE asset_id = ?`,
-      [assetId, assetId, assetId, assetId, assetId, assetId],
+       UNION ALL SELECT 'licences',      id, title_ar FROM licences     WHERE asset_id = ?
+       UNION ALL SELECT 'post_attachments', post_id, title_ar FROM post_attachments WHERE asset_id = ?`,
+      [assetId, assetId, assetId, assetId, assetId, assetId, assetId],
     );
     return rows;
   }
@@ -354,6 +381,19 @@ export class MediaService {
     }
 
     return asset;
+  }
+
+  /**
+   * 027: deletes a news-attachment file (library_hidden) once nothing uses
+   * it any more — its last attachment row was removed, or its post was
+   * deleted. A library asset, or one still in use, is left alone.
+   */
+  async removeIfOrphanedAttachment(assetId: string): Promise<boolean> {
+    const asset = await this.assetRepo.findOne({ where: { id: assetId } });
+    if (!asset || !asset.libraryHidden) return false;
+    if ((await this.findUsages(asset.id)).length > 0) return false;
+    await this.remove(asset.id);
+    return true;
   }
 
   private classify(mime: string | undefined): MediaAssetKind | null {

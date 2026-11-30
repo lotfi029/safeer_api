@@ -53,6 +53,10 @@ export class MediaAsset {
   @Column({ name: 'alt_en', type: 'varchar', length: 255, nullable: true })
   altEn: string | null;
 
+  /** 027: uploaded as a news attachment — kept out of the media library list. */
+  @Column({ name: 'library_hidden', type: 'boolean', default: false })
+  libraryHidden: boolean;
+
   @Column({ name: 'uploaded_by', type: 'bigint', unsigned: true, nullable: true })
   uploadedBy: string | null;
 

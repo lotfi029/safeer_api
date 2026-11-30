@@ -1,4 +1,5 @@
-import type { Post } from '../database/entities/post.entity.js';
+import type { CoverShape, Post } from '../database/entities/post.entity.js';
+import type { PostAttachment } from '../database/entities/post-attachment.entity.js';
 import type { NewsCategory } from '../database/entities/news-category.entity.js';
 import { toPublicAsset, type PublicMediaAsset } from '../media/public-media-asset.js';
 
@@ -33,6 +34,8 @@ export interface PublicPostSummary {
   publishedOn: string | null;
   isFeatured: boolean;
   coverAsset: PublicMediaAsset | null;
+  /** 027: how the article frames the cover; feed cards stay 16:9. */
+  coverShape: CoverShape;
   category: PublicNewsCategory | null;
 }
 
@@ -47,6 +50,7 @@ export function toPublicPostSummary(post: Post): PublicPostSummary {
     publishedOn: post.publishedOn,
     isFeatured: post.isFeatured,
     coverAsset: toPublicAsset(post.coverAsset),
+    coverShape: post.coverShape,
     category: post.category ? toPublicNewsCategory(post.category) : null,
   };
 }
@@ -71,6 +75,8 @@ export interface PublicPostDetail extends PublicPostSummary {
   readMinutesAr: number;
   readMinutesEn: number | null;
   related: PublicPostSummary[];
+  /** 027: the post's PDFs, in the editor's order; `titleAr`/`titleEn` collapse to `title`. */
+  attachments: PublicPostAttachment[];
   /**
    * C41: only on a preview (a verified `?preview=` token) — append it to
    * this post's `/files/…` URLs so an unpublished cover loads for a viewer
@@ -79,7 +85,18 @@ export interface PublicPostDetail extends PublicPostSummary {
   previewFileQuery?: string;
 }
 
-export function toPublicPostDetail(post: Post, related: Post[]): PublicPostDetail {
+export interface PublicPostAttachment {
+  id: string;
+  titleAr: string;
+  titleEn: string | null;
+  asset: PublicMediaAsset;
+}
+
+export function toPublicPostAttachment(row: PostAttachment): PublicPostAttachment {
+  return { id: row.id, titleAr: row.titleAr, titleEn: row.titleEn, asset: toPublicAsset(row.asset)! };
+}
+
+export function toPublicPostDetail(post: Post, related: Post[], attachments: PostAttachment[] = []): PublicPostDetail {
   return {
     ...toPublicPostSummary(post),
     bodyAr: post.bodyAr,
@@ -87,5 +104,6 @@ export function toPublicPostDetail(post: Post, related: Post[]): PublicPostDetai
     readMinutesAr: estimateReadMinutes(post.bodyAr),
     readMinutesEn: post.bodyEn && post.bodyEn.trim() ? estimateReadMinutes(post.bodyEn) : null,
     related: related.map(toPublicPostSummary),
+    attachments: attachments.filter((a) => a.asset).map(toPublicPostAttachment),
   };
 }

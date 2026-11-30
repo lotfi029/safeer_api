@@ -91,6 +91,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON safeer.doc_categories      TO 'safeer_ap
 GRANT SELECT, INSERT, UPDATE, DELETE ON safeer.documents           TO 'safeer_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON safeer.licences            TO 'safeer_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON safeer.org_positions       TO 'safeer_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON safeer.post_attachments    TO 'safeer_app'@'127.0.0.1';
 
 -- Deliberately no grant at all on schema_migrations or typeorm_metadata —
 -- the running app never touches either table; only `npm run migrate` does,

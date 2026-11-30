@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Param, Patch, Post as HttpPost, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post as HttpPost, Req } from '@nestjs/common';
 import { CrudController } from '../common/crud/crud.factory.js';
 import { Permission } from '../auth/decorators/permission.decorator.js';
 import { Post } from '../database/entities/post.entity.js';
@@ -7,6 +7,8 @@ import { ErrorCode } from '../common/problem-details/error-codes.js';
 import { generateUniqueSlug } from '../common/text/slugify.js';
 import { RESERVED_POST_SLUGS } from '../common/validation/slug.js';
 import type { RequestContext } from '../common/request-context.js';
+import { NewsAttachmentsService } from './news-attachments.service.js';
+import type { PostAttachment } from '../database/entities/post-attachment.entity.js';
 import { CreatePostDto, UpdatePostDto, createPostSchema, updatePostSchema } from './dto/post.dto.js';
 
 const BaseAdminNewsController = CrudController<Post>({
@@ -33,6 +35,9 @@ const BaseAdminNewsController = CrudController<Post>({
 
 @Controller('admin/news')
 export class AdminNewsController extends BaseAdminNewsController {
+  // Property injection: the generated base class owns the constructor.
+  @Inject(NewsAttachmentsService) private readonly attachments!: NewsAttachmentsService;
+
   @Permission('news.manage')
   @HttpPost()
   override async create(@Body() dto: CreatePostDto, @Req() req: RequestContext): Promise<Post> {
@@ -68,7 +73,9 @@ export class AdminNewsController extends BaseAdminNewsController {
     const legacyRows = await this.repo.find({ where: { isLegacy: true } });
     if (legacyRows.length === 0) return { deleted: 0 };
 
+    const assetIds = await this.attachments.assetIdsOf(legacyRows.map((r) => r.id));
     await this.repo.remove(legacyRows);
+    await this.attachments.cleanUpAssets(assetIds);
     this.purge();
     req.auditContext = {
       action: 'delete',
@@ -77,5 +84,25 @@ export class AdminNewsController extends BaseAdminNewsController {
       before: legacyRows.map((r) => ({ id: r.id, slug: r.slug, titleAr: r.titleAr })),
     };
     return { deleted: legacyRows.length };
+  }
+
+  // Declared after deleteLegacy on purpose: Nest registers a subclass's own
+  // routes in declaration order, so `DELETE legacy` must come before `DELETE :id`.
+  /** 027: the editor's view of a post carries its PDF attachments, in order. */
+  @Permission('news.view')
+  @Get(':id')
+  override async get(@Param('id') id: string): Promise<Post & { attachments: PostAttachment[] }> {
+    const post = await super.get(id);
+    return Object.assign(post, { attachments: await this.attachments.listForPost(post.id) });
+  }
+
+  /** 027: deleting a post cascades its attachment rows; their hidden files go with them. */
+  @Permission('news.delete')
+  @Delete(':id')
+  override async remove(@Param('id') id: string, @Req() req: RequestContext): Promise<{ deleted: true }> {
+    const assetIds = /^\d+$/.test(id) ? await this.attachments.assetIdsOf([id]) : [];
+    const result = await super.remove(id, req);
+    await this.attachments.cleanUpAssets(assetIds);
+    return result;
   }
 }

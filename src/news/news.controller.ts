@@ -16,6 +16,7 @@ import { ErrorCode } from '../common/problem-details/error-codes.js';
 import { escapeLikeValue, readPageLimit, readString } from '../common/query/list-params.js';
 import { Post } from '../database/entities/post.entity.js';
 import { NewsCategory } from '../database/entities/news-category.entity.js';
+import { NewsAttachmentsService } from './news-attachments.service.js';
 import { ENV } from '../config/env.tokens.js';
 import type { Env } from '../config/env.js';
 import { toPublicPostSummary, toPublicPostDetail, toPublicNewsCategory, type PublicPostSummary, type PublicPostDetail, type PublicNewsCategory } from './public-post.js';
@@ -38,6 +39,7 @@ export class NewsController {
     @InjectRepository(NewsCategory) private readonly categoryRepo: Repository<NewsCategory>,
     private readonly markdown: MarkdownService,
     @Inject(ENV) private readonly env: Env,
+    private readonly attachments: NewsAttachmentsService,
   ) {}
 
   @ApiQuery({ name: 'page', required: false, type: String })
@@ -147,7 +149,7 @@ export class NewsController {
     post.bodyAr = this.markdown.render(post.bodyAr);
     post.bodyEn = post.bodyEn ? this.markdown.render(post.bodyEn) : null;
 
-    const detail = toPublicPostDetail(post, relatedFiltered);
+    const detail = toPublicPostDetail(post, relatedFiltered, await this.attachments.listForPost(post.id));
     if (req.previewVerified) {
       const token = readString(query, 'preview')!;
       detail.previewFileQuery = `preview=${encodeURIComponent(token)}&post=${encodeURIComponent(post.id)}`;
